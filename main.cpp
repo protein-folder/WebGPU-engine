@@ -17,7 +17,11 @@ void MainLoop()
 
 int main()
 {
-    InitVk();
+    if (!InitVk())
+    {
+        std::cerr << "engine initialization failed." << std::endl;
+        return 1;
+    }
     printf("engine initialized.\n");
     InitWorld();
     printf("world initialized.\n");

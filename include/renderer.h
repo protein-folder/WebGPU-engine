@@ -294,7 +294,7 @@ extern const char* wire_shader;
 extern const char* outline_shader;
 
 void InitWorld();
-void InitVk();
+bool InitVk();
 void UpdateGame(float delta);
 
 #ifdef __EMSCRIPTEN__

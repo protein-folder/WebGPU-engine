@@ -40,6 +40,10 @@ EM_JS(void, JS_LoadSound, (const char* url_ptr, const char* name_ptr),
         fetch(url)
             .then(function(response)
             {
+                if (!response.ok)
+                {
+                    throw new Error("HTTP " + response.status + " loading " + url);
+                }
                 return response.arrayBuffer();
             })
             .then(function(data)
@@ -695,32 +699,30 @@ void PrintString(WGPUStringView sv)
         return;
     }
 
-    std::string_view view(sv.data, sv.length);
+    std::string_view view(sv.data, sv.length == WGPU_STRLEN ? strlen(sv.data) : sv.length);
     std::cout << view;
 }
 void DeviceCallback(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView message, void* userdata1, void* userdata2)
 {
-    if (device == nullptr)
+    vk.device = status == WGPURequestDeviceStatus_Success ? device : nullptr;
+    vk.device_request = true;
+    if (vk.device == nullptr)
     {
         std::cerr << "failed to find device." << std::endl;
         PrintString(message);
-        return;
+        std::cout << std::endl;
     }
-
-    vk.device = device;
-    vk.device_request = true;
 }
 void AdapterCallback(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringView message, void* userdata1, void* userdata2)
 {
-    if (adapter == nullptr)
+    vk.adapter = status == WGPURequestAdapterStatus_Success ? adapter : nullptr;
+    vk.adapter_request = true;
+    if (vk.adapter == nullptr)
     {
         std::cerr << "failed to find adapter." << std::endl;
         PrintString(message);
-        return;
+        std::cout << std::endl;
     }
-
-    vk.adapter = adapter;
-    vk.adapter_request = true;
 }
 void QueueCallback(WGPUQueueWorkDoneStatus status, WGPUStringView message, void* userdata1, void* userdata2)
 {
@@ -1648,13 +1650,21 @@ void InitWorld()
     input.mouse_pos.x = WIDTH / 2.0f;
     input.mouse_pos.y = HEIGHT / 2.0f;
 }
-void InitVk()
+bool InitVk()
 {
+#ifdef __EMSCRIPTEN__
+    if (!EM_ASM_INT({ return typeof navigator !== 'undefined' && !!navigator.gpu; }))
+    {
+        std::cerr << "WebGPU is not available. Use a WebGPU-capable browser on HTTPS or localhost." << std::endl;
+        return false;
+    }
+#endif
+
     //window 
     if (!glfwInit())
     {
         std::cerr << "could not initialize GLFW." << std::endl;
-        return;
+        return false;
     }
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -1664,7 +1674,7 @@ void InitVk()
     if (win.handle == nullptr)
     {
         std::cerr << "could not open window." << std::endl;
-        return;
+        return false;
     }
     glfwGetFramebufferSize(win.handle, &win.extent_x, &win.extent_y);
     win.x = WIDTH;
@@ -1685,6 +1695,7 @@ void InitVk()
     if (vk.instance == nullptr)
     {
         std::cerr << "could not create instance." << std::endl;
+        return false;
     }
     std::cout << "instance: " << vk.instance << std::endl;
 
@@ -1710,7 +1721,7 @@ void InitVk()
     if (vk.surface == nullptr)
     {
         std::cerr << "could not create surface." << std::endl;
-        return;
+        return false;
     }
     std::cout << "surface: " << vk.surface << std::endl;
 
@@ -1735,7 +1746,7 @@ void InitVk()
     if (vk.adapter == nullptr)
     {
         std::cerr << "could not request adapter." << std::endl;
-        return;
+        return false;
     }
     std::cout << "adapter: ";
 
@@ -1762,6 +1773,11 @@ void InitVk()
         std::cout << adapter_limits.maxBufferSize << " ";
         std::cout << adapter_limits.maxVertexAttributes << std::endl;
     }
+    else
+    {
+        std::cerr << "could not query adapter limits." << std::endl;
+        return false;
+    }
 
     //device
     WGPUFeatureName required_feature = WGPUFeatureName_IndirectFirstInstance;
@@ -1785,7 +1801,7 @@ void InitVk()
     if (vk.device == nullptr)
     {
         std::cerr << "could not request device." << std::endl;
-        return;
+        return false;
     }
     std::cout << "device:  ";
 
@@ -1858,9 +1874,10 @@ void InitVk()
 
 #ifdef __EMSCRIPTEN__
     JS_InitAudio();
-    JS_LoadSound("fireball.mp3", "click");
-    SetCursor("cursor.png");
+    JS_LoadSound("assets/fireball.mp3", "click");
+    SetCursor("assets/cursor.png");
 #endif 
+    return true;
 }
 void UpdateGame(float delta)
 {
@@ -1925,7 +1942,7 @@ void UpdateGame(float delta)
             wgpuQueueWriteBuffer(vk.queue, vk.indirect_buffer.buffer, gpu_byte_offset, &vk.indirect_cmds[vk.active_commands], instance_upload_size);
 
 #ifdef __EMSCRIPTEN__
-            SetCursor("cursor.png");
+            SetCursor("assets/cursor.png");
 #endif
         }
     }
@@ -1955,7 +1972,7 @@ void UpdateGame(float delta)
             wgpuQueueWriteBuffer(vk.queue, vk.indirect_buffer.buffer, gpu_byte_offset, &vk.indirect_cmds[vk.active_commands], instance_upload_size);
 
 #ifdef __EMSCRIPTEN__
-            SetCursor("cursor_red.png");
+            SetCursor("assets/cursor_red.png");
 #endif
         }
     }

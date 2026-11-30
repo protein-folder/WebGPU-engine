@@ -1,0 +1,14 @@
+{
+  "name": "webgpu-engine",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:web": "bash scripts/build-web.sh",
+    "test:web": "node --test tests/web-startup.test.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}
